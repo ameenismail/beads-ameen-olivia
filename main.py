@@ -2,6 +2,7 @@ import tkinter as tk
 from tkinter import ttk
 from tkinter import messagebox
 from tkinter import filedialog
+from tkinter.colorchooser import askcolor
 import numpy as np
 ##import sys
 ##modifier = "Command" if sys.platform == "darwin" else "Control"
@@ -11,21 +12,21 @@ import numpy as np
 ROWS = 10
 COLS = 10
 cell_size_curr = 10
-offset_x_curr = 0
+scale_factor = 1.
+offset_x_curr = 0 
 offset_y_curr = 0
 
 # palette
-##palette = ["white", "black", "green", "dark green", "brown", "red", "yellow", "purple", "cream", "pink", "light blue", "dark blue"]
 palette = ["white", "black", "beige", "brown", "red", "blue", "lime", "yellow", "purple", "cyan"]
-palette_swatches = {}
-colour_curr = "white"
+palette_swatches = []
+colour_curr = 0 
 
 root = tk.Tk()
 root.title("Grid")
 
 h = ttk.Scrollbar(root, orient=tk.HORIZONTAL)
 v = ttk.Scrollbar(root, orient=tk.VERTICAL)
-canvas = tk.Canvas(root, bg="white", scrollregion=(-1000, -1000, 1000, 1000), yscrollcommand=v.set, xscrollcommand=h.set)
+canvas = tk.Canvas(root, bg="white", scrollregion=(-200, -200, 200, 200), yscrollcommand=v.set, xscrollcommand=h.set)
 ##canvas = tk.Canvas(root, bg="white")
 ##canvas.pack(fill="both", expand=True)
 h['command'] = canvas.xview
@@ -53,7 +54,7 @@ def choose_colour(colour):
 
 
 y = 10
-for colour in palette:
+for idx, colour in enumerate(palette):
     rectangle = palette_canvas.create_rectangle(
         10, y,
         50, y + 40,
@@ -62,31 +63,51 @@ for colour in palette:
         width=1
     )
 
-    palette_swatches[colour] = rectangle
+    palette_swatches.append(rectangle)
     ##swatches.append((rectangle, colour))
 
     # Bind a click to this particular rectangle
     palette_canvas.tag_bind(
         rectangle,
         "<Button-1>",
-        lambda event, c=colour: choose_colour(c)
+        lambda event, c=idx: choose_colour(c)
     )
 
     y += 50
 
+def change_colour():
+    colour_info = askcolor(initialcolor=palette[colour_curr], title="Replace current colour")
+    rgb, new_colour_str = colour_info
+    if not new_colour_str:
+        return
+    palette[colour_curr] = new_colour_str
+    # change the appearance of the swatch
+    swatch = palette_swatches[colour_curr]
+    palette_canvas.itemconfig(swatch, fill=new_colour_str)
+    recolour_grid()
 
-def initialize_grid(rows=10, cols=10, bg_colour="white"):
+
+
+
+def initialize_grid(rows=10, cols=10, bg_colour=0):
     """Returns a new, blank grid of the requested size and background colour."""
-    return np.full((rows, cols), bg_colour, dtype='U20')
+    x_dim = max(200, 2 * cols * cell_size_curr)
+    y_dim = int(max(200, 1.1 * rows * cell_size_curr))
+    canvas.config(scrollregion=(-x_dim, -y_dim, x_dim, y_dim))
+    return np.full((rows, cols), bg_colour, dtype=int)
+
+def resize_canvas():
+    rows, cols = grid.shape
+    x_dim = max(200, 2 * cols * cell_size_curr)
+    y_dim = int(max(200, 1.1 * rows * cell_size_curr))
+    canvas.config(scrollregion=(-x_dim, -y_dim, x_dim, y_dim))
+
 
 grid = initialize_grid()
 
 
-
-
-
 def redraw_grid():
-    """Recreate the Canvas rectangles to match the current grid."""
+    """Recreate the Canvas rectangles to match the current grid. This will mess up the view, so it should always be followed by reset_view."""
 
     global rectangles
 
@@ -105,21 +126,17 @@ def redraw_grid():
     if width <= 0 or height <= 0:
         return
 
-    ##cell_size, offset_x, offset_y = get_cell_geometry(
-    ##    width,
-    ##    height
-    ##)
-    cell_size, offset_x, offset_y = cell_size_curr, offset_x_curr, offset_y_curr
+    cell_size = cell_size_curr
 
     for row in range(rows):
         for col in range(cols):
 
-            x1 = offset_x + col * cell_size
-            y1 = offset_y + row * cell_size
+            x1 = col * cell_size
+            y1 = row * cell_size
             x2 = x1 + cell_size
             y2 = y1 + cell_size
 
-            color = grid[row, col]
+            color = palette[ grid[row, col] ]
 
             rectangles[row, col] = canvas.create_rectangle(
                 x1, y1, x2, y2,
@@ -129,39 +146,42 @@ def redraw_grid():
             )
 
 
+def recolour_grid():
+    """Recolours grid without destroying existing rectangles."""
+    rows, cols = rectangles.shape
+    for row in range(rows):
+        for col in range(cols):
+            canvas.itemconfig(rectangles[row, col], fill=palette[grid[row, col]])
+
+
 def reset_view():
     """Calculate cell size and grid position."""
-    global cell_size_curr, offset_x_curr, offset_y_curr
+    global cell_size_curr, offset_x_curr, offset_y_curr, scale_factor
+
+    canvas.scale("all", 0, 0, 1/scale_factor , 1/scale_factor)
+    offset_x_curr = offset_x_curr / scale_factor
+    offset_y_curr = offset_y_curr / scale_factor
+    scale_factor = 1
 
     width, height = canvas.winfo_width(), canvas.winfo_height()
-    rows, cols = grid.shape
-
-    cell_size_curr = min(
-        width / cols,
-        height / rows
-    )
-
-    grid_width, grid_height = cell_size_curr * cols, cell_size_curr * rows
-
-
-    offset_x_curr = (width - grid_width) / 2
-    offset_y_curr = (height - grid_height) / 2
 
     canvas.xview_moveto(0.5)
     canvas.yview_moveto(0.5)
+    offset_x_curr = 0.
+    offset_y_curr = 0.
     
     redraw_grid()
 
 
 def zoom_grid(amount):
     """Resize the cells."""
-    global cell_size_curr
+    cx, cy = canvas.canvasx(canvas.winfo_width() / 2), canvas.canvasy(canvas.winfo_height() / 2)
+    canvas.scale("all", cx, cy, amount, amount)
+    global scale_factor, offset_x_curr, offset_y_curr
+    scale_factor *= amount
+    offset_x_curr = cx + (offset_x_curr - cx) * amount
+    offset_y_curr = cy + (offset_y_curr - cy) * amount
 
-    if cell_size_curr + amount <= 0 or cell_size_curr + amount > min(canvas.winfo_width(), canvas.winfo_height()):
-        return
-
-    cell_size_curr += amount
-    redraw_grid()
 
 
 def get_cell(event):
@@ -170,14 +190,10 @@ def get_cell(event):
     width = canvas.winfo_width()
     height = canvas.winfo_height()
 
-    ##cell_size, offset_x, offset_y = get_cell_geometry(
-    ##    width,
-    ##    height
-    ##)
     cell_size, offset_x, offset_y = cell_size_curr, offset_x_curr, offset_y_curr
 
-    col = int((canvas.canvasx(event.x) - offset_x) / cell_size)
-    row = int((canvas.canvasy(event.y) - offset_y) / cell_size)
+    col = int((canvas.canvasx(event.x) - offset_x) // (scale_factor * cell_size) )
+    row = int((canvas.canvasy(event.y) - offset_y) // (scale_factor * cell_size) )
 
     rows, cols = grid.shape
 
@@ -209,7 +225,7 @@ def on_drag(event):
 
     canvas.itemconfig(
         rectangles[row, col],
-        fill=colour_curr
+        fill=palette[colour_curr]
     )
 
 def on_click(event):
@@ -231,7 +247,7 @@ def on_click(event):
 
     canvas.itemconfig(
         rectangles[row, col],
-        fill=colour_curr
+        fill=palette[colour_curr]
     )
 
 
@@ -248,6 +264,7 @@ def add_row(top=False):
         grid = np.vstack((grid, new_row))
 
     redraw_grid()
+    resize_canvas()
 
 
 def add_column(left=False):
@@ -263,6 +280,7 @@ def add_column(left=False):
         grid = np.hstack((grid, new_column))
 
     redraw_grid()
+    resize_canvas()
 
 def delete_row(top=False):
     """Delete the bottom row of the grid."""
@@ -279,6 +297,7 @@ def delete_row(top=False):
         grid = np.delete(grid, -1, axis=0)
 
     redraw_grid()
+    resize_canvas()
 
 def delete_column(left=False):
     """Delete the rightmost column of the grid."""
@@ -295,6 +314,7 @@ def delete_column(left=False):
         grid = np.delete(grid, -1, axis=1)
 
     redraw_grid()
+    resize_canvas()
 
 def ask_grid_size(parent):
     dialog = tk.Toplevel(parent)
@@ -347,8 +367,8 @@ def ask_grid_size(parent):
 
 def fill_grid():
     global grid
-    grid = np.full(grid.shape, colour_curr, dtype='U20')
-    redraw_grid()
+    grid = np.full(grid.shape, colour_curr, dtype=int)
+    recolour_grid()
 
 def load_grid_from_file():
     global grid
@@ -368,6 +388,7 @@ def load_grid_from_file():
         with open(filename, 'rb') as f:
             grid = np.load(filename)
         redraw_grid()
+        resize_canvas()
         reset_view()
 
     except (OSError, ValueError, TypeError) as e:
@@ -428,44 +449,57 @@ menu_bar.add_cascade(
 edit_menu = tk.Menu(menu_bar, tearoff=False)
 
 edit_menu.add_command(
-    label="Add Row",
+    label="Change selected colour",
+    command=change_colour
+)
+
+add_menu = tk.Menu(edit_menu, tearoff=False)
+
+add_menu.add_command(
+    label="Bottom Row",
     command=add_row
 )
 
-edit_menu.add_command(
-    label="Add Row Top",
+add_menu.add_command(
+    label="Top Row",
     command=lambda: add_row(True)
 )
 
-edit_menu.add_command(
-    label="Add Column",
+add_menu.add_command(
+    label="Right Column",
     command=add_column
 )
 
-edit_menu.add_command(
-    label="Add Column Left",
+add_menu.add_command(
+    label="Left Column",
     command=lambda: add_column(True)
 )
 
-edit_menu.add_command(
-    label="Delete Row",
+edit_menu.add_cascade(label="Add", menu=add_menu)
+
+del_menu = tk.Menu(edit_menu, tearoff=False)
+
+del_menu.add_command(
+    label="Bottom Row",
     command=delete_row
 )
 
-edit_menu.add_command(
-    label="Delete Row Top",
+del_menu.add_command(
+    label="Top Row",
     command=lambda: delete_row(True)
 )
 
-edit_menu.add_command(
-    label="Delete Column",
+del_menu.add_command(
+    label="Right Column",
     command=delete_column
 )
 
-edit_menu.add_command(
-    label="Delete Column Left",
+del_menu.add_command(
+    label="Left Column",
     command=lambda: delete_column(True)
 )
+
+edit_menu.add_cascade(label="Delete", menu=del_menu)
 
 menu_bar.add_cascade(
     label="Edit",
@@ -476,19 +510,19 @@ view_menu = tk.Menu(menu_bar, tearoff=False)
 
 view_menu.add_command(
     label="Zoom in",
-    command=lambda: zoom_grid(2),
+    command=lambda: zoom_grid(1.25),
     accelerator="="
 )
 
-root.bind("<equal>", lambda event: zoom_grid(2))
+root.bind("<equal>", lambda event: zoom_grid(1.25))
 
 view_menu.add_command(
     label="Zoom out",
-    command=lambda: zoom_grid(-2),
+    command=lambda: zoom_grid(0.8),
     accelerator="-"
 )
 
-root.bind("<minus>", lambda event: zoom_grid(-2))
+root.bind("<minus>", lambda event: zoom_grid(0.8))
 
 view_menu.add_command(
     label="Reset",
@@ -516,7 +550,7 @@ canvas.bind("<B1-Motion>", on_drag)
 
 # Initial drawing
 root.after(0, redraw_grid)
-
 root.mainloop()
 
 
+# Problem: after a colour change, the grid is messed up and the view changes.
