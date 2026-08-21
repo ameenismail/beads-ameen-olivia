@@ -7,10 +7,7 @@ import numpy as np
 ##import sys
 ##modifier = "Command" if sys.platform == "darwin" else "Control"
 
-
-# Initial grid size
-ROWS = 10
-COLS = 10
+# parameters
 cell_size_curr = 10
 scale_factor = 1.
 offset_x_curr = 0 
@@ -27,10 +24,11 @@ root.title("Grid")
 h = ttk.Scrollbar(root, orient=tk.HORIZONTAL)
 v = ttk.Scrollbar(root, orient=tk.VERTICAL)
 canvas = tk.Canvas(root, bg="white", scrollregion=(-200, -200, 200, 200), yscrollcommand=v.set, xscrollcommand=h.set)
-##canvas = tk.Canvas(root, bg="white")
-##canvas.pack(fill="both", expand=True)
 h['command'] = canvas.xview
 v['command'] = canvas.yview
+
+workspace = canvas.create_rectangle(-200, -200, 200, 200, fill="", outline="")
+canvas.configure(scrollregion=canvas.bbox("all"))
 
 palette_canvas = tk.Canvas(root, width=60, bg="gray")
 palette_canvas.grid(row=0, column=0, sticky="ns")
@@ -89,25 +87,27 @@ def change_colour():
 
 
 
-def initialize_grid(rows=10, cols=10, bg_colour=0):
+def initialize_grid(rows=100, cols=16, bg_colour=0):
     """Returns a new, blank grid of the requested size and background colour."""
     x_dim = max(200, 2 * cols * cell_size_curr)
     y_dim = int(max(200, 1.1 * rows * cell_size_curr))
-    canvas.config(scrollregion=(-x_dim, -y_dim, x_dim, y_dim))
+    canvas.coords(workspace, -x_dim, -y_dim, x_dim, y_dim)
+    canvas.config(scrollregion=canvas.bbox("all"))
     return np.full((rows, cols), bg_colour, dtype=int)
 
 def resize_canvas():
     rows, cols = grid.shape
     x_dim = max(200, 2 * cols * cell_size_curr)
     y_dim = int(max(200, 1.1 * rows * cell_size_curr))
-    canvas.config(scrollregion=(-x_dim, -y_dim, x_dim, y_dim))
+    canvas.coords(workspace, -x_dim, -y_dim, x_dim, y_dim)
+    canvas.config(scrollregion=canvas.bbox("all"))
 
 
 grid = initialize_grid()
 
 
 def redraw_grid():
-    """Recreate the Canvas rectangles to match the current grid. This will mess up the view, so it should always be followed by reset_view."""
+    """Recreate the Canvas rectangles to match the current grid. This will mess up the view; it probably shouldn't be used outside of reset_view."""
 
     global rectangles
 
@@ -159,6 +159,8 @@ def reset_view():
     global cell_size_curr, offset_x_curr, offset_y_curr, scale_factor
 
     canvas.scale("all", 0, 0, 1/scale_factor , 1/scale_factor)
+    resize_canvas()
+
     offset_x_curr = offset_x_curr / scale_factor
     offset_y_curr = offset_y_curr / scale_factor
     scale_factor = 1
@@ -177,6 +179,7 @@ def zoom_grid(amount):
     """Resize the cells."""
     cx, cy = canvas.canvasx(canvas.winfo_width() / 2), canvas.canvasy(canvas.winfo_height() / 2)
     canvas.scale("all", cx, cy, amount, amount)
+    canvas.configure(scrollregion=canvas.bbox("all"))
     global scale_factor, offset_x_curr, offset_y_curr
     scale_factor *= amount
     offset_x_curr = cx + (offset_x_curr - cx) * amount
@@ -553,4 +556,5 @@ root.after(0, redraw_grid)
 root.mainloop()
 
 
-# Problem: after a colour change, the grid is messed up and the view changes.
+
+# Note that adding or deleting a row will mess up the view. This needs to be fixed eventually.
