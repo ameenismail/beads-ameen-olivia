@@ -20,6 +20,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install numpy pyinstaller
+          
+      - name: Show source version
+        run: |
+          git log -1 --oneline
+          Get-Content main.py | Select-Object -First 20
 
       - name: Build EXE
         run: |
