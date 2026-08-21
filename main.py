@@ -19,7 +19,7 @@ palette_swatches = []
 colour_curr = 0 
 
 root = tk.Tk()
-root.title("Grid")
+root.title("BAO v1.2")
 
 h = ttk.Scrollbar(root, orient=tk.HORIZONTAL)
 v = ttk.Scrollbar(root, orient=tk.VERTICAL)
